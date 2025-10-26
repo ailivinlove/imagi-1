@@ -5479,5 +5479,333 @@
             }
         });
     </script>
+
+    <script>
+(function(){
+  const PremiseGen = (function(){
+    const ANGLES = [15,30,36,45,54,60,72,75,90,108,120,135,144,150,165,180];
+    const ANGLE_WEIGHTS = new Map([[36,3],[54,3],[72,3],[108,3],[144,3]]);
+    const RNG = (seed=1234)=>{ let s=seed>>>0; return ()=>((s^=s<<13,s^=s>>>17,s^=s<<5)>>>0)/4294967296; };
+
+    function pickWeightedAngle(r){
+      const base = ANGLES.map(a=>ANGLE_WEIGHTS.get(a)||1);
+      const sum = base.reduce((x,y)=>x+y,0);
+      let t = r()*sum;
+      for (let i=0;i<ANGLES.length;i++){ t-=base[i]; if (t<=0) return ANGLES[i]; }
+      return ANGLES[ANGLES.length-1];
+    }
+
+    function sanitize(s){
+      return s.replace(/\bopposite\b/g,'inverted')
+              .replace(/\babout\b|\bexactly\b/g,'')
+              .replace(/\s+/g,' ').trim();
+    }
+    function within7(s){ return s.split(' ').filter(Boolean).length<=7; }
+
+    const FAMILIES = {
+      f1(r){ const th1=pickWeightedAngle(r), th2=pickWeightedAngle(r);
+        const A='A', B='B', C='C', U='U', S='S';
+        const t1=`${A} rotate${th1} ${U} from ${S}`;
+        const t2=`${B} rotate${th2} ${U} from ${A}`;
+        const t3=`${C} rotate${(180-th1)} ${U} from ${B}`;
+        const t4 = r()<0.5 ? `${C} same line as ${U}` : `${C} northeast of ${U}`;
+        return [t1,t2,t3,t4];
+      },
+      f2(r){ const S='S', U='U', A='A', L1='U,V';
+        const t1=`A reflect ${S} across ${U}`;
+        const t2=`B reflect ${S} across line ${L1}`;
+        const t3=`C reflect A across line ${L1}`;
+        const t4= r()<0.5 ? `A,B same line through ${U}` : `B same column as ${S}`;
+        return [t1,t2,t3,t4];
+      },
+      f3(r){ const U='U', S='S', T='T', X='X';
+        const t1=`${S} inverted ${U} to ${T}`;
+        const t2=`A rotate45 ${U} from ${S}`;
+        const t3=`B rotate135 ${U} from ${T}`;
+        const t4= r()<0.5 ? `${A} same line through ${U}` : `${X} two west of ${S}`;
+        return [t1,t2,t3,t4];
+      },
+      f4(r){ const U='U', S='S'; const k=2+Math.floor(r()*5);
+        const t1=`A scale${k} ${U} from ${S}`;
+        const t2=`B scale2 ${U} from A`;
+        const t3=`C midpoint of A,B`;
+        const t4= r()<0.5 ? `C same position as ${U}` : `A scale3 ${U} from ${S}`;
+        return [t1,t2,t3,t4];
+      },
+      f5(r){ const U='U';
+        const t1=`A spiral S→T center ${U}`;
+        const t2=`B spiral T→S center ${U}`;
+        const t3=`C midpoint of A,B`;
+        const t4=`C same position as ${U}`;
+        return [t1,t2,t3,t4];
+      },
+      f6(r){ const U='U';
+        const t1=`A shear-x+1 ${U} from S`;
+        const t2=`B project S to line U,V`;
+        const t3=`C glide U→V from A`;
+        const t4= r()<0.5 ? `B same line as U,V` : `A east of B`;
+        return [t1,t2,t3,t4];
+      },
+      f7(r){ const t1=`M midpoint of S,T`;
+        const t2=`G centroid of A,B,S`;
+        const t3=`R centroid of S,T,U`;
+        const t4= r()<0.5 ? `G,H,U collinear` : `M same position as U`;
+        return [t1,t2,t3,t4];
+      },
+      f8(r){ const t1=`I incenter of A,B,S`;
+        const t2=`O circumcenter of A,B,S`;
+        const t3=`H orthocenter of A,B,S`;
+        const t4=`O,H,G collinear`;
+        return [t1,t2,t3,t4];
+      },
+      f9(r){ const t1=`V bisects angle SUT at U`;
+        const t2=`M perp-bisector of S,T`;
+        const t3=`A project T to line U,S`;
+        const t4= r()<0.5 ? `A same line as U,V` : `V northeast of U`;
+        return [t1,t2,t3,t4];
+      },
+      f10(r){ const t1=`T between U and S horizontally`;
+        const t2=`A,B same line through U`;
+        const t3=`S rotate60 U from A`;
+        const t4=`A,B same line through U`;
+        return [t1,t2,t3,t4];
+      },
+      f11(r){ const t1=`U S T counterclockwise`;
+        const t2=`R reflect S across U`;
+        const t3=`T rotate72 U from R`;
+        const t4=`U R T counterclockwise`;
+        return [t1,t2,t3,t4];
+      },
+      f12(r){ const t1=`T three west one south S`;
+        const t2=`V reflect T across U`;
+        const t3=`S east of U`;
+        const t4=`V northeast of U`;
+        return [t1,t2,t3,t4];
+      },
+      f13(r){ const t1=`V completes parallelogram U,S,T`;
+        const t2=`R completes rectangle S,T`;
+        const t3=`S north of U`;
+        const t4= r()<0.5 ? `V northeast of S` : `R same row as S`;
+        return [t1,t2,t3,t4];
+      },
+      f14(r){ const t1=`P midpoint of S,T`;
+        const t2=`U harmonic S,T with P`;
+        const t3=`V harmonic S,T with U`;
+        const t4=`U P V collinear`;
+        return [t1,t2,t3,t4];
+      },
+      f15(r){ const a1=pickWeightedAngle(r), a2=pickWeightedAngle(r);
+        const t1=`A rotate${a1} U from S`;
+        const t2=`B rotate${a2} U from A`;
+        const t3=`C rotate144 U from B`;
+        const t4=`A,B same line through U`;
+        return [t1,t2,t3,t4];
+      },
+      f16(r){ const t1=`A rotate90 U from S`;
+        const t2=`B rotate90 U from A`;
+        const t3=`C midpoint of A,B`;
+        const t4=`C same position as U`;
+        return [t1,t2,t3,t4];
+      },
+      f17(r){ const t1=`C reflect B across line U,V`;
+        const t2=`D reflect A across line U,V`;
+        const t3=`C rotate45 U from D`;
+        const t4=`U C D counterclockwise`;
+        return [t1,t2,t3,t4];
+      },
+      f18(r){ const t1=`A rotate135 U from S`;
+        const t2=`B scale2 U from A`;
+        const t3=`C rotate45 U from B`;
+        const t4=`C southwest of U`;
+        return [t1,t2,t3,t4];
+      },
+      f19(r){ const t1=`U divides ST in ratio 2:1`;
+        const t2=`V divides TU in ratio 2:1`;
+        const t3=`W divides US in ratio 2:1`;
+        const t4=`U V W concurrent`;
+        return [t1,t2,t3,t4];
+      },
+      f20(r){ const t1=`A shear-x+1 U from S`;
+        const t2=`B rotate60 U from A`;
+        const t3=`C midpoint of A,B`;
+        const t4=`C north of U`;
+        return [t1,t2,t3,t4];
+      },
+      f21(r){ const t1=`B C symmetric across line U,V`;
+        const t2=`A,B symmetric across U`;
+        const t3=`C rotate72 U from A`;
+        const t4=`A same line as U,B`;
+        return [t1,t2,t3,t4];
+      },
+      f22(r){ const t1=`U S T counterclockwise`;
+        const t2=`A rotate150 U from S`;
+        const t3=`B inverted U to A`;
+        const t4=`U A B counterclockwise`;
+        return [t1,t2,t3,t4];
+      },
+      f23(r){ const t1=`R aligned north of S,T`;
+        const t2=`M aligned east of S,T`;
+        const t3=`A rotate60 U from R`;
+        const t4=`M same line as U,R`;
+        return [t1,t2,t3,t4];
+      },
+      f24(r){ const t1=`S equidistant to T and U`;
+        const t2=`M perp-bisector of S,T`;
+        const t3=`P equidistant to A and B`;
+        const t4=`P same line as M,U`;
+        return [t1,t2,t3,t4];
+      },
+      f25(r){ const t1=`A rotate45 U from S`;
+        const t2=`B scale2 U from A`;
+        const t3=`C rotate135 U from B`;
+        const t4=`C same line as S`;
+        return [t1,t2,t3,t4];
+      },
+      f26(r){ const t1=`A reflect S across line L1`;
+        const t2=`B reflect A across line L2`;
+        const t3=`L1 parallel L2`;
+        const t4=`B two east of S`;
+        return [t1,t2,t3,t4];
+      },
+      f27(r){ const t1=`Q completes kite S,T,U`;
+        const t2=`R completes rhombus U,S,T`;
+        const t3=`P completes isosceles S,T`;
+        const t4=`R same row as S`;
+        return [t1,t2,t3,t4];
+      },
+      f28(r){ const t1=`A rotate36 U from S`;
+        const t2=`B rotate144 U from A`;
+        const t3=`C rotate180 U from B`;
+        const t4=`C inverted U to S`;
+        return [t1,t2,t3,t4];
+      },
+      f29(r){ const t1=`T three east two north S`;
+        const t2=`U two west five north T`;
+        const t3=`V reflect U across S`;
+        const t4=`V north of S`;
+        return [t1,t2,t3,t4];
+      },
+      f30(r){ const t1=`A project S to line U,V`;
+        const t2=`B bisects angle SUV at U`;
+        const t3=`S west of U`;
+        const t4=`A same line as U,B`;
+        return [t1,t2,t3,t4];
+      },
+      f31(r){ const t1=`A rotate60 U from S`;
+        const t2=`B rotate120 U from S`;
+        const t3=`C scale2 U from A`;
+        const t4=`A,B same line through U`;
+        return [t1,t2,t3,t4];
+      },
+      f32(r){ const t1=`A spiral S→T center U`;
+        const t2=`U S T counterclockwise`;
+        const t3=`U A T counterclockwise`;
+        const t4=`A same line as U,T`;
+        return [t1,t2,t3,t4];
+      },
+      f33(r){ const t1=`A rotate72 U from S`;
+        const t2=`B scale3 U from S`;
+        const t3=`C rotate72 U from B`;
+        const t4=`C north of S`;
+        return [t1,t2,t3,t4];
+      },
+      f34(r){ const t1=`P divides ST in ratio 3:1`;
+        const t2=`A project U to line S,T`;
+        const t3=`S south of U`;
+        const t4=`A same line as U,P`;
+        return [t1,t2,t3,t4];
+      },
+      f35(r){ const t1=`A rotate45 U from S`;
+        const t2=`B reflect S across line U,V`;
+        const t3=`C reflect A across line U,V`;
+        const t4=`B rotate−45 U from C`;
+        return [t1,t2,t3,t4];
+      },
+      f36(r){ const t1=`A rotate120 U from S`;
+        const t2=`B rotate120 U from T`;
+        const t3=`S inverted U to T`;
+        const t4=`A,B same line through U`;
+        return [t1,t2,t3,t4];
+      },
+      f37(r){ const t1=`M perp-bisector of S,T`;
+        const t2=`N perp-bisector of A,B`;
+        const t3=`U intersection of M,N`;
+        const t4=`U same position as C`;
+        return [t1,t2,t3,t4];
+      },
+      f38(r){ const t1=`B bisects angle SUT at U`;
+        const t2=`C bisects angle TUS at U`;
+        const t3=`A rotate60 U from S`;
+        const t4=`B,C concurrent with U`;
+        return [t1,t2,t3,t4];
+      },
+      f39(r){ const t1=`A reflect S across U`;
+        const t2=`U midpoint of S,A`;
+        const t3=`T rotate90 U from S`;
+        const t4=`A same position as T`;
+        return [t1,t2,t3,t4];
+      },
+      f40(r){ const t1=`A rotate135 U from S`;
+        const t2=`B scale2 U from A`;
+        const t3=`C rotate45 U from B`;
+        const t4=`C southeast of U`;
+        return [t1,t2,t3,t4];
+      }
+    };
+
+    function scheduleFamilies(r, lastId){
+      const keys = Object.keys(FAMILIES);
+      let id;
+      for (let tries=0; tries<8; tries++){
+        id = keys[Math.floor(r()*keys.length)];
+        if (id!==lastId) break;
+      }
+      return id;
+    }
+
+    function uniqueWindow(lines){
+      const set = new Set();
+      for (const s of lines.slice(0,3)) { const t = s.toLowerCase(); if (set.has(t)) return false; set.add(t); }
+      return true;
+    }
+
+    function budgetAll(lines){
+      return lines.every(s=>within7(s));
+    }
+
+    function lexiconOk(lines){
+      return !lines.some(s=>/\babout\b|\bexactly\b|\bopposite\b/.test(s));
+    }
+
+    function generateBlock(opts={}){
+      const k = typeof opts.k==='number' ? opts.k : 3;
+      const r = RNG(opts.seed||1234);
+      let lastId=null, out=null;
+      for (let guard=0; guard<100; guard++){
+        const id = scheduleFamilies(r,lastId);
+        const lines = FAMILIES[id](r).map(sanitize);
+        if (!budgetAll(lines)) continue;
+        if (!uniqueWindow(lines)) continue;
+        if (/(rotate|reflect|inverted|scale|shear|project|midpoint|centroid|spiral|bisects|perp-bisector|glide|divides|completes|harmonic)/i.test(lines[3])) continue;
+        if (!lexiconOk(lines)) continue;
+        out = lines;
+        lastId=id;
+        break;
+      }
+      if (!out) throw new Error('premise generation failed');
+      return out.map(text=>({ text }));
+    }
+
+    return { generateBlock };
+  })();
+
+  if (typeof window.generateTrials === 'function') {
+    const originalName = 'generateTrials';
+    window[originalName] = function(opts){ return PremiseGen.generateBlock(opts); };
+  } else {
+    window.generateTrials = function(opts){ return PremiseGen.generateBlock(opts); };
+  }
+})();
+</script>
 </body>
 </html>
